@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoGuard • Water Pollution & Marine Ecosystem Monitor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap');
+        
+        :root {
+            --tw-color-primary: #00d4ff;
+        }
+        
+        body {
+            font-family: 'Inter', system_ui, sans-serif;
+        }
+        
+        .title-font {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+
+        .leaflet-container {
+            height: 400px;
+            border-radius: 16px;
+            box-shadow: 0 10px 15px -3px rgb(0 212 255 / 0.1);
+        }
+
+        .sensor-bar {
+            animation: pulse 2s infinite;
+        }
+        
+        .card-hover {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .card-hover:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 25px 50px -12px rgb(0 212 255 / 0.25);
+        }
+
+        .flow-arrow {
+            animation: flow 1.5s infinite linear;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-white">
+    <!-- Navbar -->
+    <nav class="border-b border-white/10 bg-slate-900/80 backdrop-blur-lg sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-6 py-5 flex items-center justify-between">
+            <div class="flex items-center gap-x-3">
+                <div class="w-9 h-9 bg-cyan-400 rounded-2xl flex items-center justify-center text-slate-950 font-bold text-2xl">🌊</div>
+                <h1 class="title-font text-3xl tracking-tighter">EcoGuard</h1>
+            </div>
+            <div class="flex items-center gap-x-8 text-sm font-medium">
+                <a href="#location" class="hover:text-cyan-400 transition-colors">LIVE LOCATION</a>
+                <a href="#biodiversity" class="hover:text-cyan-400 transition-colors">BIODIVERSITY + FOOD</a>
+                <a href="#waste" class="hover:text-cyan-400 transition-colors">WASTE MONITOR</a>
+                <a href="#accumulation" class="hover:text-cyan-400 transition-colors">WASTE PATHWAYS</a>
+                <a href="#sensors" class="hover:text-cyan-400 transition-colors">SENSOR MACHINE</a>
+                <a href="#satellite" class="hover:text-cyan-400 transition-colors">SATELLITE VIEW</a>
+                <button onclick="simulateAllData()" 
+                        class="bg-cyan-400 hover:bg-cyan-300 text-slate-950 px-6 py-2.5 rounded-3xl font-semibold text-sm flex items-center gap-x-2 transition-all">
+                    <span>🔄</span>
+                    <span>REFRESH ALL DATA</span>
+                </button>
+            </div>
+            <div class="flex items-center gap-x-2 text-xs bg-slate-800 px-4 py-2 rounded-3xl border border-cyan-400/30">
+                <div class="w-2 h-2 bg-emerald-400 rounded-full animate-pulse"></div>
+                LIVE • Updated just now
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto px-6 py-8">
+        <div class="flex justify-between items-end mb-8">
+            <div>
+                <h2 class="text-5xl title-font tracking-tighter">Water Pollution • Biodiversity Loss • Marine Ecosystem</h2>
+                <p class="text-slate-400 mt-3 text-lg max-w-md">Real-time monitoring of your local pond, lake or coastal area with IoT sensors, satellite imagery, species food tracking &amp; waste accumulation pathways.</p>
+            </div>
+            <div class="text-right">
+                <div class="inline-flex items-center bg-emerald-400/10 text-emerald-400 text-sm px-4 py-2 rounded-3xl">
+                    <span class="relative flex h-3 w-3 mr-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-400"></span>
+                    </span>
+                    SYSTEM ONLINE
+                </div>
+            </div>
+        </div>
+
+        <!-- CURRENT LOCATION SECTION -->
+        <div id="location" class="mb-16">
+            <div class="flex items-center gap-x-3 mb-6">
+                <span class="text-3xl">📍</span>
+                <h3 class="text-2xl font-semibold">Current Location &amp; Water Body</h3>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="bg-slate-900 rounded-3xl p-8 card-hover">
+                    <p class="text-slate-400 text-sm mb-2">YOUR GPS COORDINATES</p>
+                    <div id="coords" class="text-4xl font-mono font-semibold text-cyan-400 mb-6">Detecting...</div>
+                    <button onclick="getCurrentLocation()" 
+                            class="w-full bg-white text-slate-950 hover:bg-cyan-400 hover:text-slate-950 font-semibold py-4 rounded-3xl flex items-center justify-center gap-x-3 transition-all">
+                        <span>📡 GET LIVE LOCATION</span>
+                    </button>
+                    <p id="location-name" class="mt-6 text-sm text-slate-400"></p>
+                </div>
+
+                <div class="lg:col-span-2 bg-slate-900 rounded-3xl p-6">
+                    <div id="map" class="leaflet-container"></div>
+                    <div class="flex justify-between text-xs text-slate-400 mt-4 px-2">
+                        <div>🌍 Pond / Lake / Coastal Ecosystem</div>
+                        <div id="location-type" class="font-medium text-cyan-400">—</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BIODIVERSITY + FOOD SECTION -->
+        <div id="biodiversity" class="mb-16 scroll-mt-20">
+            <div class="flex items-center gap-x-3 mb-6">
+                <span class="text-3xl">🐟</span>
+                <h3 class="text-2xl font-semibold">Biodiversity Monitor • Birth &amp; Death Rates + Daily Food Fed</h3>
+                <span class="ml-auto text-xs bg-amber-400/10 text-amber-400 px-3 py-1 rounded-2xl">AI-powered species tracking</span>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <!-- Species Cards with Food -->
+                <div class="bg-slate-900 rounded-3xl p-6 card-hover" id="species-1">
+                    <div class="flex justify-between">
+                        <div>
+                            <div class="text-xl">🐠 Fish (Tilapia)</div>
+                            <div class="text-sm text-slate-400">Population: <span id="pop-1" class="font-mono">248</span></div>
+                            <div class="text-sm text-emerald-400 mt-1">Food Fed: <span id="food-1" class="font-medium">Plankton + Algae • 2.4 kg/day</span></div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-emerald-400 text-4xl font-mono" id="birth-1">+12</div>
+                            <div class="text-red-400 text-4xl font-mono" id="death-1">-3</div>
+                        </div>
+                    </div>
+                    <div class="h-2 bg-slate-800 rounded-3xl mt-6 overflow-hidden">
+                        <div class="h-2 w-3/4 bg-gradient-to-r from-emerald-400 to-cyan-400 rounded-3xl"></div>
+                    </div>
+                </div>
+                
+                <div class="bg-slate-900 rounded-3xl p-6 card-hover" id="species-2">
+                    <div class="flex justify-between">
+                        <div>
+                            <div class="text-xl">🦐 Shrimp</div>
+                            <div class="text-sm text-slate-400">Population: <span id="pop-2" class="font-mono">184</span></div>
+                            <div class="text-sm text-emerald-400 mt-1">Food Fed: <span id="food-2" class="font-medium">Detritus + Feed • 1.8 kg/day</span></div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-emerald-400 text-4xl font-mono" id="birth-2">+8</div>
+                            <div class="text-red-400 text-4xl font-mono" id="death-2">-7</div>
+                        </div>
+                    </div>
+                    <div class="h-2 bg-slate-800 rounded-3xl mt-6 overflow-hidden">
+                        <div class="h-2 w-1/2 bg-gradient-to-r from-emerald-400 to-cyan-400 rounded-3xl"></div>
+                    </div>
+                </div>
+                
+                <div class="bg-slate-900 rounded-3xl p-6 card-hover" id="species-3">
+                    <div class="flex justify-between">
+                        <div>
+                            <div class="text-xl">🌿 Aquatic Plants</div>
+                            <div class="text-sm text-slate-400">Population: <span id="pop-3" class="font-mono">1,240</span></div>
+                            <div class="text-sm text-emerald-400 mt-1">Food Fed: <span id="food-3" class="font-medium">Sunlight + Nutrients • 0 kg/day (autotroph)</span></div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-emerald-400 text-4xl font-mono" id="birth-3">+45</div>
+                            <div class="text-red-400 text-4xl font-mono" id="death-3">-19</div>
+                        </div>
+                    </div>
+                    <div class="h-2 bg-slate-800 rounded-3xl mt-6 overflow-hidden">
+                        <div class="h-2 w-4/5 bg-gradient-to-r from-emerald-400 to-cyan-400 rounded-3xl"></div>
+                    </div>
+                </div>
+                
+                <div class="bg-slate-900 rounded-3xl p-6 card-hover" id="species-4">
+                    <div class="flex justify-between">
+                        <div>
+                            <div class="text-xl">🐸 Frogs</div>
+                            <div class="text-sm text-slate-400">Population: <span id="pop-4" class="font-mono">67</span></div>
+                            <div class="text-sm text-emerald-400 mt-1">Food Fed: <span id="food-4" class="font-medium">Insects + Algae • 0.9 kg/day</span></div>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-emerald-400 text-4xl font-mono" id="birth-4">+5</div>
+                            <div class="text-red-400 text-4xl font-mono" id="death-4">-11</div>
+                        </div>
+                    </div>
+                    <div class="h-2 bg-slate-800 rounded-3xl mt-6 overflow-hidden">
+                        <div class="h-2 w-2/5 bg-gradient-to-r from-emerald-400 to-cyan-400 rounded-3xl"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Birth/Death + Food Impact Graph -->
+            <div class="mt-8 bg-slate-900 rounded-3xl p-8">
+                <div class="flex justify-between mb-6">
+                    <h4 class="font-semibold">30-Day Birth/Death Trend + Uneaten Food Contribution to Waste</h4>
+                    <button onclick="updateBiodiversityChart()" class="text-xs bg-white/10 hover:bg-white/20 px-4 py-2 rounded-2xl">Simulate new AI scan</button>
+                </div>
+                <canvas id="biodiversityChart" class="h-72"></canvas>
+            </div>
+        </div>
+
+        <!-- WASTE MANAGEMENT SECTION -->
+        <div id="waste" class="mb-16 scroll-mt-20">
+            <div class="flex items-center gap-x-3 mb-6">
+                <span class="text-3xl">🗑️</span>
+                <h3 class="text-2xl font-semibold">Waste Deposited in Water Body</h3>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Total Waste Card -->
+                <div class="lg:col-span-3 bg-slate-900 rounded-3xl p-8 card-hover">
+                    <p class="uppercase text-xs tracking-widest mb-2">Total Waste Deposited</p>
+                    <div id="total-waste" class="text-7xl font-mono font-bold text-orange-400">1,284 kg</div>
+                    <div class="text-sm text-slate-400 mt-1">Last 24 hours • Pond/Lake area</div>
+                    
+                    <div class="mt-8 grid grid-cols-2 gap-4 text-center">
+                        <div class="bg-slate-800 rounded-2xl p-4">
+                            <div class="text-xs text-slate-400">PLASTIC</div>
+                            <div id="plastic-waste" class="text-4xl font-semibold text-cyan-400">412 kg</div>
+                        </div>
+                        <div class="bg-slate-800 rounded-2xl p-4">
+                            <div class="text-xs text-slate-400">ORGANIC</div>
+                            <div id="organic-waste" class="text-4xl font-semibold text-emerald-400">687 kg</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Segregation Status -->
+                <div class="lg:col-span-5 bg-slate-900 rounded-3xl p-8 card-hover">
+                    <div class="flex justify-between items-baseline">
+                        <h4 class="font-semibold text-xl">Waste Segregation Status</h4>
+                        <div class="text-sm flex items-center gap-x-1">
+                            <span class="text-emerald-400">✅</span> 
+                            <span id="segregated-percent">68%</span>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-6">
+                        <div class="flex justify-between text-sm mb-2">
+                            <span>Waste already segregated by IoT machine</span>
+                            <span id="segregated-kg" class="font-mono">872 kg</span>
+                        </div>
+                        <div class="h-4 bg-slate-700 rounded-3xl overflow-hidden">
+                            <div id="segregated-bar" class="h-4 bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-3xl w-[68%]"></div>
+                        </div>
+                    </div>
+                    
+                    <div class="mt-8">
+                        <div class="flex justify-between text-sm mb-2">
+                            <span>Waste still needs segregation</span>
+                            <span id="needs-segregation" class="font-mono">412 kg</span>
+                        </div>
+                        <div class="h-4 bg-slate-700 rounded-3xl overflow-hidden">
+                            <div id="needs-bar" class="h-4 bg-orange-400 rounded-3xl w-[32%]"></div>
+                        </div>
+                    </div>
+                    
+                    <button onclick="segregateMoreWaste()" 
+                            class="mt-10 w-full py-4 bg-gradient-to-r from-orange-400 to-amber-400 text-slate-950 rounded-3xl font-semibold flex items-center justify-center gap-x-2">
+                        🚀 RUN SEGREGATION CYCLE
+                    </button>
+                </div>
+
+                <!-- Pictorial Waste Breakdown -->
+                <div class="lg:col-span-4 bg-slate-900 rounded-3xl p-8 card-hover flex flex-col">
+                    <h4 class="font-semibold mb-6">Waste Composition (Pictorial)</h4>
+                    <div class="flex-1 flex items-center justify-center gap-8">
+                        <div class="text-center">
+                            <div class="text-7xl mb-2">🪣</div>
+                            <div class="text-3xl font-bold text-cyan-400" id="plastic-pct">32%</div>
+                            <div class="text-xs text-slate-400">Plastic</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-7xl mb-2">🍃</div>
+                            <div class="text-3xl font-bold text-emerald-400" id="organic-pct">54%</div>
+                            <div class="text-xs text-slate-400">Organic (incl. uneaten food)</div>
+                        </div>
+                        <div class="text-center">
+                            <div class="text-7xl mb-2">🔬</div>
+                            <div class="text-3xl font-bold text-purple-400" id="chemical-pct">14%</div>
+                            <div class="text-xs text-slate-400">Chemical</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- NEW: WASTE ACCUMULATION PATHWAYS SECTION -->
+        <div id="accumulation" class="mb-16 scroll-mt-20">
+            <div class="flex items-center gap-x-3 mb-6">
+                <span class="text-3xl">🌊➡️</span>
+                <h3 class="text-2xl font-semibold">How Waste Accumulates: From Other Places to Your Pond/Lake/Sea/River</h3>
+            </div>
+            
+            <div class="bg-slate-900 rounded-3xl p-8">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+                    <!-- Flow Diagram (Pictorial) -->
+                    <div class="lg:col-span-7">
+                        <h4 class="font-semibold mb-4">Waste Accumulation Pathways (Last 24 hrs)</h4>
+                        <div class="flex flex-col gap-6">
+                            <!-- Pathway 1: Upstream River -->
+                            <div class="flex items-center gap-4">
+                                <div class="w-40 text-sm font-medium">🏞️ Upstream River (Agricultural Runoff)</div>
+                                <div class="flex-1 h-3 bg-gradient-to-r from-amber-400 to-orange-400 rounded-full relative">
+                                    <div class="absolute right-0 top-1/2 -translate-y-1/2 text-xs bg-slate-900 px-3 py-px rounded">650 kg</div>
+                                </div>
+                                <div class="text-4xl flow-arrow">→</div>
+                                <div class="w-8 h-8 bg-orange-400 text-slate-950 rounded-2xl flex items-center justify-center text-xl">🌊</div>
+                                <div class="text-xs text-slate-400">Your Water Body</div>
+                            </div>
+                            
+                            <!-- Pathway 2: Urban Drainage -->
+                            <div class="flex items-center gap-4">
+                                <div class="w-40 text-sm font-medium">🏙️ Nearby City Drainage</div>
+                                <div class="flex-1 h-3 bg-gradient-to-r from-cyan-400 to-blue-400 rounded-full relative">
+                                    <div class="absolute right-0 top-1/2 -translate-y-1/2 text-xs bg-slate-900 px-3 py-px rounded">320 kg</div>
+                                </div>
+                                <div class="text-4xl flow-arrow">→</div>
+                                <div class="w-8 h-8 bg-orange-400 text-slate-950 rounded-2xl flex items-center justify-center text-xl">🌊</div>
+                                <div class="text-xs text-slate-400">Your Water Body</div>
+                            </div>
+                            
+                            <!-- Pathway 3: Industrial -->
+                            <div class="flex items-center gap-4">
+                                <div class="w-40 text-sm font-medium">🏭 Industrial Discharge</div>
+                                <div class="flex-1 h-3 bg-gradient-to-r from-purple-400 to-pink-400 rounded-full relative">
+                                    <div class="absolute right-0 top-1/2 -translate-y-1/2 text-xs bg-slate-900 px-3 py-px rounded">180 kg</div>
+                                </div>
+                                <div class="text-4xl flow-arrow">→</div>
+                                <div class="w-8 h-8 bg-orange-400 text-slate-950 rounded-2xl flex items-center justify-center text-xl">🌊</div>
+                                <div class="text-xs text-slate-400">Your Water Body</div>
+                            </div>
+                            
+                            <!-- Pathway 4: Local Species Feeding (new link) -->
+                            <div class="flex items-center gap-4">
+                                <div class="w-40 text-sm font-medium">🐟 Local Species Feeding Waste</div>
+                                <div class="flex-1 h-3 bg-gradient-to-r from-emerald-400 to-cyan-400 rounded-full relative">
+                                    <div class="absolute right-0 top-1/2 -translate-y-1/2 text-xs bg-slate-900 px-3 py-px rounded">134 kg (uneaten food)</div>
+                                </div>
+                                <div class="text-4xl flow-arrow">→</div>
+                                <div class="w-8 h-8 bg-orange-400 text-slate-950 rounded-2xl flex items-center justify-center text-xl">🌊</div>
+                                <div class="text-xs text-slate-400">Your Water Body</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Source Breakdown Pie Chart -->
+                    <div class="lg:col-span-5">
+                        <h4 class="font-semibold mb-4">Source Contribution to Total Waste</h4>
+                        <canvas id="accumulationChart" class="h-72"></canvas>
+                        <p class="text-xs text-slate-400 mt-4 text-center">Uneaten food from species feeding adds ~10% organic waste that flows downstream to rivers &amp; sea</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- INBUILT SENSOR MACHINE SECTION -->
+        <div id="sensors" class="mb-16 scroll-mt-20">
+            <div class="flex items-center justify-between mb-6">
+                <div class="flex items-center gap-x-3">
+                    <span class="text-3xl">🤖</span>
+                    <h3 class="text-2xl font-semibold">Inbuilt IoT Machine with Sensors</h3>
+                </div>
+                <div onclick="triggerSensorScan()" class="cursor-pointer flex items-center gap-x-3 bg-slate-800 hover:bg-cyan-400/20 text-cyan-400 px-6 py-3 rounded-3xl text-sm font-medium">
+                    <span class="text-xl">📡</span>
+                    TRIGGER SENSOR SCAN
+                </div>
+            </div>
+            
+            <div class="bg-slate-900 rounded-3xl p-8 grid grid-cols-2 md:grid-cols-4 gap-6">
+                <!-- Sensor 1 -->
+                <div class="bg-slate-800 rounded-2xl p-6 text-center">
+                    <div class="mx-auto w-12 h-12 flex items-center justify-center bg-cyan-400/10 rounded-2xl text-4xl mb-4">📏</div>
+                    <div class="text-sm text-slate-400">Waste Level Sensor</div>
+                    <div id="sensor-level" class="text-6xl font-bold font-mono text-cyan-400 mt-2">87%</div>
+                    <div class="sensor-bar h-2 bg-cyan-400 rounded-3xl mt-6 w-3/4 mx-auto"></div>
+                    <div class="text-xs text-slate-400 mt-3">Floating waste detected</div>
+                </div>
+                
+                <!-- Sensor 2 -->
+                <div class="bg-slate-800 rounded-2xl p-6 text-center">
+                    <div class="mx-auto w-12 h-12 flex items-center justify-center bg-emerald-400/10 rounded-2xl text-4xl mb-4">🔬</div>
+                    <div class="text-sm text-slate-400">AI Vision Segregation</div>
+                    <div id="sensor-type" class="text-6xl font-bold font-mono text-emerald-400 mt-2">PLASTIC</div>
+                    <div class="mt-8 text-xs uppercase tracking-widest text-emerald-400">Detected &amp; sorted automatically</div>
+                </div>
+                
+                <!-- Sensor 3 -->
+                <div class="bg-slate-800 rounded-2xl p-6 text-center">
+                    <div class="mx-auto w-12 h-12 flex items-center justify-center bg-amber-400/10 rounded-2xl text-4xl mb-4">🌡️</div>
+                    <div class="text-sm text-slate-400">pH &amp; Pollution Sensor</div>
+                    <div id="sensor-ph" class="text-6xl font-bold font-mono text-amber-400 mt-2">6.2</div>
+                    <div class="text-xs text-slate-400 mt-3">Mildly acidic • Pollution index: 42</div>
+                </div>
+                
+                <!-- Sensor 4 -->
+                <div class="bg-slate-800 rounded-2xl p-6 text-center">
+                    <div class="mx-auto w-12 h-12 flex items-center justify-center bg-purple-400/10 rounded-2xl text-4xl mb-4">📊</div>
+                    <div class="text-sm text-slate-400">Oxygen Level</div>
+                    <div id="sensor-oxygen" class="text-6xl font-bold font-mono text-purple-400 mt-2">4.8 mg/L</div>
+                    <div class="text-xs text-red-400 mt-3">Below safe level for marine life</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SATELLITE IMAGES & GRAPHS -->
+        <div id="satellite" class="scroll-mt-20">
+            <div class="flex items-center gap-x-3 mb-6">
+                <span class="text-3xl">🛰️</span>
+                <h3 class="text-2xl font-semibold">Satellite Imagery + Trend Graphs</h3>
+            </div>
+            
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Satellite Map -->
+                <div class="bg-slate-900 rounded-3xl p-6">
+                    <div class="text-sm font-medium mb-3 flex items-center gap-x-2">
+                        <span>🌍</span> 
+                        REAL-TIME SATELLITE VIEW (Esri World Imagery)
+                    </div>
+                    <div id="satellite-map" class="leaflet-container"></div>
+                    <p class="text-xs text-slate-400 mt-4 text-center">Showing latest cloud-free satellite capture. Red plumes = waste flowing from upstream rivers &amp; cities into your water body.</p>
+                </div>
+                
+                <!-- Pollution Trend Graph -->
+                <div class="bg-slate-900 rounded-3xl p-8">
+                    <h4 class="font-semibold mb-6">Pollution &amp; Biodiversity Trend (Last 90 Days)</h4>
+                    <canvas id="pollutionChart" class="h-72"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="bg-slate-900 border-t border-white/10 py-8 text-center text-xs text-slate-400">
+        Demo website generated by Grok • Full interactive HTML + JS + Leaflet + Chart.js<br>
+        Includes GPS location • Species birth/death + food intake • Waste segregation sensors • Pictorial waste flow from external sources • Satellite imagery<br>
+        Connect real IoT sensors via WebSocket in production • All data simulated for demonstration
+    </footer>
+
+    <script>
+        // Tailwind script initialization
+        function initializeTailwind() {
+            return { init() { return this } }
+        }
+        
+        // Global variables
+        let map, satelliteMap
+        let biodiversityChart, pollutionChart, accumulationChart
+        let currentLat = 0, currentLng = 0
+        
+        // Mock data store
+        let wasteData = {
+            totalDeposited: 1284,
+            segregated: 872,
+            needsSegregation: 412,
+            plastic: 412,
+            organic: 687,
+            chemical: 185
+        }
+        
+        let speciesData = [
+            { name: "Fish (Tilapia)", pop: 248, birth: 12, death: 3, food: "Plankton + Algae • 2.4 kg/day" },
+            { name: "Shrimp", pop: 184, birth: 8, death: 7, food: "Detritus + Feed • 1.8 kg/day" },
+            { name: "Aquatic Plants", pop: 1240, birth: 45, death: 19, food: "Sunlight + Nutrients • 0 kg/day (autotroph)" },
+            { name: "Frogs", pop: 67, birth: 5, death: 11, food: "Insects + Algae • 0.9 kg/day" }
+        ]
+        
+        let accumulationSources = {
+            labels: ["Upstream River", "City Drainage", "Industrial", "Species Feeding Waste"],
+            data: [650, 320, 180, 134]
+        }
+        
+        // Get current location using browser GPS
+        function getCurrentLocation() {
+            const coordsEl = document.getElementById("coords")
+            const locationNameEl = document.getElementById("location-name")
+            
+            coordsEl.innerHTML = `<span class="animate-pulse">📡 Fetching GPS...</span>`
+            
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        currentLat = position.coords.latitude
+                        currentLng = position.coords.longitude
+                        
+                        coordsEl.innerHTML = `<span class="font-mono">${currentLat.toFixed(6)}</span>, <span class="font-mono">${currentLng.toFixed(6)}</span>`
+                        
+                        let guessedName = "Local Pond / Lake"
+                        if (currentLat > 20 && currentLat < 30 && currentLng > 70 && currentLng < 80) guessedName = "Ganges River Basin Pond"
+                        else if (currentLat > 8 && currentLat < 15 && currentLng > 75 && currentLng < 85) guessedName = "Kerala Backwater Lake"
+                        
+                        locationNameEl.innerHTML = `📍 ${guessedName} • ${currentLat.toFixed(4)}°N, ${currentLng.toFixed(4)}°E`
+                        
+                        if (map) {
+                            map.setView([currentLat, currentLng], 15)
+                            L.marker([currentLat, currentLng]).addTo(map).bindPopup("Your water body").openPopup()
+                            
+                            // Add waste source markers on map
+                            L.marker([currentLat - 0.02, currentLng - 0.03], {icon: L.divIcon({className: 'custom-marker', html: '🏞️', iconSize: [30,30]})}).addTo(map).bindPopup("Upstream River Waste Inflow")
+                            L.marker([currentLat + 0.015, currentLng + 0.04], {icon: L.divIcon({className: 'custom-marker', html: '🏙️', iconSize: [30,30]})}).addTo(map).bindPopup("City Drainage")
+                        }
+                        
+                        if (satelliteMap) {
+                            satelliteMap.setView([currentLat, currentLng], 14)
+                        }
+                        
+                        document.getElementById("location-type").innerHTML = "Freshwater Pond / Lake (Marine-adjacent)"
+                        updateAllData()
+                    },
+                    (error) => { coordsEl.innerHTML = "❌ Permission denied"; console.error(error) }
+                )
+            } else {
+                coordsEl.innerHTML = "❌ Geolocation not supported"
+            }
+        }
+        
+        // Initialize Leaflet maps
+        function initMaps() {
+            map = L.map('map', { zoomControl: true, attributionControl: false }).setView([28.6139, 77.2090], 13)
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map)
+            
+            satelliteMap = L.map('satellite-map', { zoomControl: true, attributionControl: false }).setView([28.6139, 77.2090], 14)
+            L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19 }).addTo(satelliteMap)
+            
+            // Fake pollution plume from upstream
+            setTimeout(() => {
+                L.circle([28.62, 77.18], { color: '#f43f5e', fillColor: '#f43f5e', fillOpacity: 0.35, radius: 1200 }).addTo(satelliteMap).bindPopup("Waste plume flowing from upstream river")
+            }, 1200)
+        }
+        
+        // Create biodiversity chart (birth/death + food waste contribution)
+        function createBiodiversityChart() {
+            const ctx = document.getElementById('biodiversityChart')
+            if (biodiversityChart) biodiversityChart.destroy()
+            
+            biodiversityChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: ['Day 1', 'Day 5', 'Day 10', 'Day 15', 'Day 20', 'Day 25', 'Day 30'],
+                    datasets: [
+                        { label: 'Birth Rate (Fish)', data: [12,15,9,18,11,14,12], borderColor: '#10b981', tension: 0.4 },
+                        { label: 'Death Rate (Fish)', data: [3,5,8,2,6,4,3], borderColor: '#ef4444', tension: 0.4 },
+                        { label: 'Uneaten Food Waste (kg)', data: [8,11,7,13,9,10,12], borderColor: '#f59e0b', tension: 0.4, yAxisID: 'y1' }
+                    ]
+                },
+                options: {
+                    plugins: { legend: { position: 'top' } },
+                    scales: { 
+                        y: { beginAtZero: true },
+                        y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false } }
+                    }
+                }
+            })
+        }
+        
+        function updateBiodiversityChart() {
+            if (!biodiversityChart) return
+            speciesData.forEach((s, i) => {
+                s.birth = Math.floor(Math.random() * 20) + 5
+                s.death = Math.floor(Math.random() * 15) + 2
+                document.getElementById(`birth-${i+1}`).textContent = `+${s.birth}`
+                document.getElementById(`death-${i+1}`).textContent = `-${s.death}`
+                document.getElementById(`pop-${i+1}`).textContent = Math.floor(Math.random() * 400) + 100
+            })
+            
+            biodiversityChart.data.datasets[0].data = biodiversityChart.data.datasets[0].data.map(() => Math.floor(Math.random() * 20) + 5)
+            biodiversityChart.data.datasets[1].data = biodiversityChart.data.datasets[1].data.map(() => Math.floor(Math.random() * 12) + 2)
+            biodiversityChart.data.datasets[2].data = biodiversityChart.data.datasets[2].data.map(() => Math.floor(Math.random() * 15) + 5)
+            biodiversityChart.update()
+            showToast("AI re-scanned ecosystem + food intake ✅")
+        }
+        
+        // Pollution trend chart
+        function createPollutionChart() {
+            const ctx = document.getElementById('pollutionChart')
+            if (pollutionChart) pollutionChart.destroy()
+            pollutionChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['Jan', 'Feb', 'Mar', 'Apr'],
+                    datasets: [
+                        { label: 'Waste Deposited (kg)', data: [890,1240,980,1284], backgroundColor: '#f59e0b' },
+                        { label: 'Biodiversity Loss %', data: [12,18,15,22], backgroundColor: '#ec4899' }
+                    ]
+                },
+                options: { plugins: { legend: { position: 'top' } } }
+            })
+        }
+        
+        // New accumulation pie chart
+        function createAccumulationChart() {
+            const ctx = document.getElementById('accumulationChart')
+            if (accumulationChart) accumulationChart.destroy()
+            accumulationChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: accumulationSources.labels,
+                    datasets: [{
+                        data: accumulationSources.data,
+                        backgroundColor: ['#f59e0b', '#22d3ee', '#a78bfa', '#10b981']
+                    }]
+                },
+                options: {
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            })
+        }
+        
+        // Update all waste UI elements
+        function updateWasteUI() {
+            document.getElementById("total-waste").textContent = `${wasteData.totalDeposited} kg`
+            document.getElementById("segregated-kg").textContent = `${wasteData.segregated} kg`
+            document.getElementById("needs-segregation").textContent = `${wasteData.needsSegregation} kg`
+            
+            const percent = Math.round((wasteData.segregated / wasteData.totalDeposited) * 100)
+            document.getElementById("segregated-percent").textContent = `${percent}%`
+            document.getElementById("segregated-bar").style.width = `${percent}%`
+            document.getElementById("needs-bar").style.width = `${100 - percent}%`
+            
+            document.getElementById("plastic-waste").textContent = `${wasteData.plastic} kg`
+            document.getElementById("organic-waste").textContent = `${wasteData.organic} kg`
+            
+            document.getElementById("plastic-pct").textContent = `${Math.round((wasteData.plastic / wasteData.totalDeposited) * 100)}%`
+            document.getElementById("organic-pct").textContent = `${Math.round((wasteData.organic / wasteData.totalDeposited) * 100)}%`
+            document.getElementById("chemical-pct").textContent = `${Math.round((wasteData.chemical / wasteData.totalDeposited) * 100)}%`
+        }
+        
+        // Simulate segregation cycle
+        function segregateMoreWaste() {
+            const amount = Math.floor(Math.random() * 180) + 80
+            wasteData.segregated += amount
+            wasteData.needsSegregation = Math.max(0, wasteData.totalDeposited - wasteData.segregated)
+            const types = ["PLASTIC", "ORGANIC", "METAL", "CHEMICAL"]
+            document.getElementById("sensor-type").innerHTML = `${types[Math.floor(Math.random() * types.length)]} <span class="text-xs ml-2 bg-emerald-400 text-slate-950 px-2 py-px rounded">SORTED</span>`
+            updateWasteUI()
+            showToast(`${amount} kg automatically segregated by IoT machine!`)
+        }
+        
+        // Trigger full sensor scan
+        function triggerSensorScan() {
+            document.getElementById("sensor-level").classList.add("animate-pulse")
+            document.getElementById("sensor-ph").classList.add("animate-pulse")
+            
+            setTimeout(() => {
+                document.getElementById("sensor-level").textContent = `${Math.floor(Math.random() * 30) + 65}%`
+                document.getElementById("sensor-ph").textContent = (Math.random() * 2 + 5.5).toFixed(1)
+                document.getElementById("sensor-oxygen").textContent = `${(Math.random() * 3 + 3).toFixed(1)} mg/L`
+                document.getElementById("sensor-type").innerHTML = `PLASTIC <span class="text-xs ml-2 bg-cyan-400 text-slate-950 px-2 py-px rounded">DETECTED</span>`
+                
+                document.getElementById("sensor-level").classList.remove("animate-pulse")
+                document.getElementById("sensor-ph").classList.remove("animate-pulse")
+                
+                wasteData.totalDeposited += Math.floor(Math.random() * 60)
+                updateWasteUI()
+                showToast("📡 All IoT sensors scanned successfully")
+            }, 1400)
+        }
+        
+        // Update biodiversity cards (including food)
+        function updateBiodiversityCards() {
+            speciesData.forEach((species, index) => {
+                const i = index + 1
+                document.getElementById(`pop-${i}`).textContent = species.pop
+                document.getElementById(`birth-${i}`).innerHTML = `+${species.birth} <span class="text-xs text-emerald-400">births</span>`
+                document.getElementById(`death-${i}`).innerHTML = `-${species.death} <span class="text-xs text-red-400">deaths</span>`
+                document.getElementById(`food-${i}`).textContent = species.food
+            })
+        }
+        
+        // Simulate full data refresh
+        function updateAllData() {
+            wasteData.totalDeposited = Math.floor(Math.random() * 800) + 900
+            wasteData.segregated = Math.floor(wasteData.totalDeposited * 0.65)
+            wasteData.needsSegregation = wasteData.totalDeposited - wasteData.segregated
+            wasteData.plastic = Math.floor(wasteData.totalDeposited * 0.32)
+            wasteData.organic = Math.floor(wasteData.totalDeposited * 0.54)
+            wasteData.chemical = wasteData.totalDeposited - wasteData.plastic - wasteData.organic
+            
+            // Randomize accumulation sources (linked to food)
+            accumulationSources.data = [
+                Math.floor(Math.random() * 400) + 500,
+                Math.floor(Math.random() * 250) + 200,
+                Math.floor(Math.random() * 150) + 100,
+                Math.floor(Math.random() * 80) + 80   // species feeding waste
+            ]
+            if (accumulationChart) {
+                accumulationChart.data.datasets[0].data = accumulationSources.data
+                accumulationChart.update()
+            }
+            
+            updateWasteUI()
+            updateBiodiversityCards()
+        }
+        
+        function simulateAllData() {
+            updateAllData()
+            updateBiodiversityChart()
+            if (pollutionChart) {
+                pollutionChart.data.datasets[0].data = pollutionChart.data.datasets[0].data.map(() => Math.floor(Math.random() * 900) + 600)
+                pollutionChart.update()
+            }
+            showToast("🔄 All systems refreshed with latest sensor, food & satellite data")
+        }
+        
+        // Simple toast notification
+        function showToast(msg) {
+            const toast = document.createElement("div")
+            toast.style.cssText = `position: fixed; bottom: 24px; right: 24px; background: #06b67f; color: #fff; padding: 16px 24px; border-radius: 9999px; box-shadow: 10px 10px 30px -10px #06b67f; z-index: 9999; animation: fadeInOut 3s forwards;`
+            toast.innerHTML = msg
+            document.body.appendChild(toast)
+            setTimeout(() => toast.remove(), 3200)
+        }
+        
+        // Main initialization
+        window.onload = function () {
+            initializeTailwind().init()
+            initMaps()
+            createBiodiversityChart()
+            createPollutionChart()
+            createAccumulationChart()
+            updateWasteUI()
+            updateBiodiversityCards()
+            
+            console.log("%c✅ EcoGuard website fully loaded with ALL requested features", "background:#00d4ff;color:#0f172a;font-size:11px;padding:1px 3px;border-radius:2px")
+            console.log("• Current GPS location\n• Birth/death rates + daily food fed by species\n• Waste quantity + segregation\n• Inbuilt sensor machine\n• Pictorial graphs + satellite imagery\n• Waste accumulation pathways from other places (rivers/cities) including species feeding waste")
+            
+            setTimeout(() => {
+                if (confirm("Would you like to share your location for accurate water body + waste pathway monitoring?")) {
+                    getCurrentLocation()
+                }
+            }, 1800)
+        }
+    </script>
+</body>
+</html>
